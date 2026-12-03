@@ -1,0 +1,35 @@
+name: Stramosi sales
+# Every 5 minutes, asks the Stramosi game to look for new Stramosi sales and post them to the community
+# groups (https://stramosi.vercel.app/api/sales). The endpoint keeps its own state: a late, skipped or
+# repeated call posts nothing twice.
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check for new sales
+        run: curl -sS --max-time 60 https://stramosi.vercel.app/api/sales || true
+
+      # GitHub switches off scheduled workflows in a repository without commits for 60 days;
+      # re-enabling this one once a day keeps it running.
+      - name: Keep the schedule alive
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/sales.yml/enable"
+      - name: Keep the schedule alive (daily)
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(date -u +%H)" = "00" ]; then
+            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/sales.yml/enable"
+          fi
